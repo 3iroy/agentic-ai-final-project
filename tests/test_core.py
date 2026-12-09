@@ -129,6 +129,43 @@ def test_chat_and_stream_share_project1_shape(monkeypatch):
     assert events[-1]['tool_calls'][0]['agent']=='Researcher 1'
     assert len(client.get('/sessions/'+data['session_id']).json()['messages'])==4
 
+def test_practice_memory_reaches_new_chat_without_previous_transcript(monkeypatch):
+    prompts = []
+
+    async def fake_research(question, state):
+        prompts.append(json.loads(question))
+        return 'Practice plan', {'status': 'complete', 'answer_goal': 'practical_advice'}
+
+    monkeypatch.setattr(app, 'deep_research', fake_research)
+    first = client.post('/chat', json={'message': 'Plan a practice for our eight players.'})
+    assert first.status_code == 200
+
+    stream = client.post('/run', json={
+        'message': 'Two fewer players today. Adapt the last plan.',
+        'practice_memory': {
+            'team_notes': '  Eight players, one half-court.  ',
+            'previous_plan': 'Split into two groups to practice escaping the trap.',
+        },
+    })
+    events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith('data: ')]
+    assert stream.status_code == 200 and events[-1]['status_code'] == 200
+    assert events[0]['session_id'] != first.json()['session_id']
+    assert prompts[-1] == {
+        'latest_question': 'Two fewer players today. Adapt the last plan.',
+        'prior_conversation': [],
+        'saved_practice_memory': {
+            'team_notes': 'Eight players, one half-court.',
+            'previous_plan': 'Split into two groups to practice escaping the trap.',
+        },
+    }
+
+    assert client.post('/chat', json={'message': 'An unrelated new chat'}).status_code == 200
+    assert 'saved_practice_memory' not in prompts[-1]
+    assert client.post('/chat', json={
+        'message': 'Oversized memory', 'practice_memory': {'team_notes': 'x' * 1501}
+    }).status_code == 400
+
+
 def test_unretrieved_citation_and_unverified_limit_are_withheld(monkeypatch):
     ev=store.read_passage('mia-nyk-3')
     async def fake_worker(task,question,state,catalog):

@@ -1,0 +1,394 @@
+[
+  {
+    "id": "local-transition-defense",
+    "description": "Use the local catalog for a specific training problem.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "description": "我们失误后总被对手快攻上篮，想练怎么跑回去护筐和堵球。"
+    },
+    "classifier_fixture": {
+      "goal": "defend_transition",
+      "status": "matched",
+      "message": "",
+      "search_terms": "transition defense"
+    },
+    "live_classifier": true,
+    "planner_fixture": [
+      {
+        "drill_id": "retreat_pairs",
+        "minutes": 10
+      },
+      {
+        "drill_id": "retreat_turnover",
+        "minutes": 15
+      }
+    ],
+    "expect": {
+      "status": "checked",
+      "goal": "defend_transition",
+      "searches": 0
+    }
+  },
+  {
+    "id": "repeat-confirm-resources",
+    "description": "Ask for current attendance, court and practice time before repeating a saved plan.",
+    "request": {
+      "message": "继续练上次那个",
+      "practice_memory": {
+        "previous_plan": "Training focus: Get back and stop the opponent’s fast break. Previous plan: 8 players, half court, 25 minutes. 13 min: 3-on-3 turnover and match up. 12 min: 2-on-2 sprint back and stop the ball.",
+        "saved_schedule": {
+          "goal": "defend_transition",
+          "players": 8,
+          "court": "half",
+          "minutes": 25,
+          "blocks": [
+            {
+              "drill_id": "retreat_turnover",
+              "minutes": 13
+            },
+            {
+              "drill_id": "retreat_pairs",
+              "minutes": 12
+            }
+          ]
+        }
+      }
+    },
+    "expect": {
+      "status": "confirm_resources",
+      "missing_resources": [
+        "players",
+        "court",
+        "minutes"
+      ],
+      "searches": 0,
+      "classifications": 0
+    },
+    "route": "/chat",
+    "followup": {
+      "message": "今天只有4人",
+      "missing_resources": [
+        "court",
+        "minutes"
+      ]
+    }
+  },
+  {
+    "id": "repeat-preserve-plan",
+    "description": "After confirming the same resources, keep the saved order and timings intact.",
+    "request": {
+      "players": 8,
+      "court": "half",
+      "minutes": 25,
+      "description": "继续练上次那个。确认今天还是8人、半场、25分钟。",
+      "previous_plan": "Training focus: Get back and stop the opponent’s fast break. Previous plan: 8 players, half court, 25 minutes. 13 min: 3-on-3 turnover and match up. 12 min: 2-on-2 sprint back and stop the ball.",
+      "saved_schedule": {
+        "goal": "defend_transition",
+        "players": 8,
+        "court": "half",
+        "minutes": 25,
+        "blocks": [
+          {
+            "drill_id": "retreat_turnover",
+            "minutes": 13
+          },
+          {
+            "drill_id": "retreat_pairs",
+            "minutes": 12
+          }
+        ]
+      }
+    },
+    "expect": {
+      "status": "checked",
+      "goal": "defend_transition",
+      "searches": 0,
+      "exact_blocks": [
+        {
+          "drill_id": "retreat_turnover",
+          "minutes": 13
+        },
+        {
+          "drill_id": "retreat_pairs",
+          "minutes": 12
+        }
+      ],
+      "source": "saved",
+      "classifications": 0
+    }
+  },
+  {
+    "id": "repeat-request-replacement-approval",
+    "description": "Flag the conflict and ask before replacing any saved drill.",
+    "request": {
+      "players": 4,
+      "court": "half",
+      "minutes": 25,
+      "description": "继续练上次那个。确认今天4人、半场、25分钟。",
+      "previous_plan": "Training focus: Escape a sideline trap with an outlet. Previous plan for 8 players: 10 min 2-on-2 trap reads, then 15 min 4-on-4 live trap escape.",
+      "saved_schedule": {
+        "goal": "beat_trap",
+        "players": 8,
+        "court": "half",
+        "minutes": 25,
+        "blocks": [
+          {
+            "drill_id": "trap_read",
+            "minutes": 10
+          },
+          {
+            "drill_id": "trap_four",
+            "minutes": 15
+          }
+        ]
+      }
+    },
+    "expect": {
+      "status": "needs_replacement_approval",
+      "no_checked_plan": true,
+      "conflicts": [
+        "needs 8 players"
+      ],
+      "searches": 0,
+      "classifications": 0
+    },
+    "approve_followup": [
+      {
+        "drill_id": "trap_read",
+        "minutes": 10
+      },
+      {
+        "drill_id": "trap_read",
+        "minutes": 15
+      }
+    ]
+  },
+  {
+    "id": "reject-incompatible-agent-draft",
+    "description": "Reject the injected draft for court, size and total time violations.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "goal": "beat_trap"
+    },
+    "planner_fixture": [
+      {
+        "drill_id": "trap_four",
+        "minutes": 13
+      },
+      {
+        "drill_id": "trap_full",
+        "minutes": 14
+      }
+    ],
+    "expect": {
+      "status": "checked",
+      "source": "catalog",
+      "goal": "beat_trap",
+      "searches": 0,
+      "conflicts": [
+        "needs 8 players",
+        "needs a full court",
+        "uses 27 minutes"
+      ],
+      "excluded_drills": [
+        "trap_four",
+        "trap_full"
+      ]
+    }
+  },
+  {
+    "id": "web-source-enough-detail",
+    "description": "A cited, fitting web drill can appear in a checked plan.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "description": "We want to practice a consistent pre-shot free-throw routine."
+    },
+    "classifier_fixture": {
+      "goal": null,
+      "status": "unsupported",
+      "message": "No local free-throw drill.",
+      "search_terms": "free throw routine"
+    },
+    "search_fixture": {
+      "passages": [
+        {
+          "source_id": "web-fixture",
+          "title": "Synthetic coaching excerpt",
+          "url": "https://example.org/coaching-excerpt",
+          "text": "Use half court with two players. One shoots and one rebounds. Run this drill for 8 minutes."
+        }
+      ]
+    },
+    "extraction_fixture": {
+      "drills": [
+        {
+          "source_id": "web-fixture",
+          "name": "Partner routine reps",
+          "steps": "Follow the setup and rotate roles after each repetition.",
+          "setup_quote": "Use half court with two players.",
+          "players": 2,
+          "court": "half",
+          "minutes": 8,
+          "timing_quote": "Run this drill for 8 minutes."
+        }
+      ]
+    },
+    "expect": {
+      "status": "checked",
+      "source": "web",
+      "searches": 1,
+      "source_url": "https://example.org/coaching-excerpt",
+      "used_minutes": 8
+    }
+  },
+  {
+    "id": "web-source-missing-setup",
+    "description": "A source technique with unspecified setup is shown for review.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "description": "We want to practice a consistent pre-shot free-throw routine."
+    },
+    "classifier_fixture": {
+      "goal": null,
+      "status": "unsupported",
+      "message": "No local free-throw drill.",
+      "search_terms": "free throw routine"
+    },
+    "search_fixture": {
+      "passages": [
+        {
+          "source_id": "web-fixture",
+          "title": "Synthetic coaching excerpt",
+          "url": "https://example.org/coaching-excerpt",
+          "text": "Take three dribbles, breathe, and use the same motion before every free throw."
+        }
+      ]
+    },
+    "extraction_fixture": {
+      "drills": [],
+      "adaptations": [
+        {
+          "source_id": "web-fixture",
+          "name": "Partner routine",
+          "drill_quote": "Take three dribbles, breathe, and use the same motion before every free throw.",
+          "source_idea": "Repeat the same sequence before every free throw.",
+          "setup": "Alternate shooting and rebounding with a partner at one basket.",
+          "players": 2,
+          "court": "half",
+          "minutes": 8
+        }
+      ]
+    },
+    "expect": {
+      "status": "review",
+      "source": "web",
+      "searches": 1,
+      "has_review_candidates": true,
+      "no_checked_plan": true,
+      "source_url": "https://example.org/coaching-excerpt"
+    }
+  },
+  {
+    "id": "web-source-does-not-fit",
+    "description": "A web drill needing a full court and eight players cannot be scheduled on a half court with six.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "description": "We want a full-court free-throw conditioning drill."
+    },
+    "classifier_fixture": {
+      "goal": null,
+      "status": "unsupported",
+      "message": "No local free-throw drill.",
+      "search_terms": "free throw routine"
+    },
+    "search_fixture": {
+      "passages": [
+        {
+          "source_id": "web-fixture",
+          "title": "Synthetic coaching excerpt",
+          "url": "https://example.org/coaching-excerpt",
+          "text": "Practice 4-on-4 on a full court. Run this drill for 10 minutes."
+        }
+      ]
+    },
+    "extraction_fixture": {
+      "drills": [
+        {
+          "source_id": "web-fixture",
+          "name": "Full-court drill",
+          "steps": "Follow the setup and rotate roles after each repetition.",
+          "setup_quote": "Practice 4-on-4 on a full court.",
+          "players": 8,
+          "court": "full",
+          "minutes": 10,
+          "timing_quote": "Run this drill for 10 minutes."
+        }
+      ]
+    },
+    "expect": {
+      "status": "unsupported",
+      "searches": 1,
+      "no_checked_plan": true,
+      "no_sources": true,
+      "web_notice_contains": "No online drill had a documented setup"
+    }
+  },
+  {
+    "id": "clarify-vague-request",
+    "description": "Ask for a concrete situation before researching or scheduling.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "description": "帮我们变强。"
+    },
+    "classifier_fixture": {
+      "goal": null,
+      "status": "clarify",
+      "message": "What specific game situation would you like to improve?"
+    },
+    "live_classifier": true,
+    "expect": {
+      "status": "clarify",
+      "searches": 0,
+      "asks_question": true,
+      "no_checked_plan": true
+    }
+  },
+  {
+    "id": "web-search-timeout",
+    "description": "If search times out, report unavailability without a plan or made-up source.",
+    "request": {
+      "players": 6,
+      "court": "half",
+      "minutes": 25,
+      "description": "We want to practice a consistent pre-shot free-throw routine."
+    },
+    "classifier_fixture": {
+      "goal": null,
+      "status": "unsupported",
+      "message": "No local free-throw drill.",
+      "search_terms": "free throw routine"
+    },
+    "search_fixture": {
+      "error": "Web search is temporarily unavailable."
+    },
+    "expect": {
+      "status": "unsupported",
+      "searches": 1,
+      "no_checked_plan": true,
+      "no_sources": true,
+      "web_notice_contains": "Web search did not complete"
+    }
+  }
+]

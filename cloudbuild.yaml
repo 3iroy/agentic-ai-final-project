@@ -1,9 +1,15 @@
-# Attach a GitHub main-branch push trigger to this file; this alone does not create a trigger.
+# Developer Connect triggers this build on pushes to main.
 steps:
-  - name: gcr.io/cloud-builders/docker
-    args: ['build', '-t', '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$COMMIT_SHA', '.']
-  - name: gcr.io/cloud-builders/docker
-    args: ['push', '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$COMMIT_SHA']
+  - name: gcr.io/k8s-skaffold/pack
+    entrypoint: pack
+    args:
+      - build
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$COMMIT_SHA'
+      - --builder=gcr.io/buildpacks/builder:google-24
+      - --network=cloudbuild
+      - --publish
+      - --env=GOOGLE_PYTHON_VERSION=3.12.x
+      - --env=GOOGLE_ENTRYPOINT=uvicorn app:app --host 0.0.0.0 --port $$PORT
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: gcloud
     args:
@@ -14,19 +20,19 @@ steps:
       - --region=${_REGION}
       - --service-account=${_SERVICE}@$PROJECT_ID.iam.gserviceaccount.com
       - --update-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID,VERTEX_LOCATION=global
+      - --update-secrets=TAVILY_API_KEY=courtlab-tavily-api-key:1
       - --memory=1Gi
       - --cpu=1
       - --concurrency=3
       - --max-instances=1
       - --timeout=300
       - --iap
+      - --no-allow-unauthenticated
       - --quiet
-images:
-  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$COMMIT_SHA'
 substitutions:
   _REGION: us-east1
   _REPOSITORY: courtlab
-  _SERVICE: courtlab
+  _SERVICE: agentic-ai-final-project
 options:
   logging: CLOUD_LOGGING_ONLY
 timeout: 1200s

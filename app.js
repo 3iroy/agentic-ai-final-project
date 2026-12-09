@@ -1,6 +1,569 @@
 'use strict';
 const $=s=>document.querySelector(s);
 let sessionId=sessionStorage.getItem('courtlab-session'),busy=false,controller;
+const PRACTICE_MEMORY_KEY='courtlab-practice-memory-v1';
+let memoryDraft=null;
+
+function readPracticeMemory(){
+ try{
+  const raw=JSON.parse(localStorage.getItem(PRACTICE_MEMORY_KEY));
+  if(!raw)return {};
+  return {
+   team_notes:typeof raw.team_notes==='string'?raw.team_notes.trim().slice(0,1500):'',
+   previous_plan:typeof raw.previous_plan==='string'?raw.previous_plan.trim().slice(0,4500):'',
+   ...(raw.saved_schedule?.blocks?.length?{saved_schedule:raw.saved_schedule}:{})
+  };
+ }catch{return {};}
+}
+
+function updatePracticeSummary(){
+ const memory=readPracticeMemory();
+ const saved=memory.saved_schedule;
+ const summary=$('#saved-practice-summary');
+ if(saved){
+  const focus=memory.previous_plan?.split(' · ')[0]?.split('\n')[0]||'Checked practice plan';
+  summary.textContent=`${focus} · ${saved.players} players · ${saved.court} court · ${saved.minutes} min`;
+ }else{
+  summary.textContent=memory.previous_plan?'Practice notes are saved.':'No saved practice plan yet.';
+ }
+ $('#repeat-from-home').hidden=!saved;
+}
+
+function showPracticeMemory(suggestedPlan, savedSchedule){
+ const memory=readPracticeMemory();
+ $('#practice-team-notes').value=memory.team_notes||'';
+ $('#practice-previous-plan').value=(suggestedPlan??memory.previous_plan??'').slice(0,4500);
+ const schedule=suggestedPlan===undefined?memory.saved_schedule:savedSchedule;
+ memoryDraft=schedule?{schedule,text:$('#practice-previous-plan').value.trim()}:null;
+ $('#practice-memory-status').textContent=suggestedPlan!==undefined?
+  (schedule?'Save this schedule to repeat the exact drills. Editing the plan text saves it as notes instead.':'Review or edit this plan before saving.'):Object.values(memory).some(Boolean)?
+  'Saved memory is active in new chats.':'';
+ $('#practice-memory-dialog').showModal();
+}
+
+$('#practice-memory-button').onclick=()=>showPracticeMemory();
+$('#close-practice-memory').onclick=()=>$('#practice-memory-dialog').close();
+$('#practice-memory-form').onsubmit=event=>{
+ event.preventDefault();
+ const memory={
+  team_notes:$('#practice-team-notes').value.trim(),
+  previous_plan:$('#practice-previous-plan').value.trim()
+ };
+ if(memoryDraft&&memory.previous_plan===memoryDraft.text)memory.saved_schedule=memoryDraft.schedule;
+ try{
+  if(Object.values(memory).some(Boolean)){
+   localStorage.setItem(PRACTICE_MEMORY_KEY,JSON.stringify(memory));
+   updatePracticeSummary();
+   $('#practice-memory-status').textContent='Saved. AI Assistant Coach can use this in your next chat.';
+  }else{
+   localStorage.removeItem(PRACTICE_MEMORY_KEY);
+   updatePracticeSummary();
+   $('#practice-memory-status').textContent='Practice memory is empty.';
+  }
+ }catch{$('#practice-memory-status').textContent='This browser could not save practice memory.';}
+};
+$('#clear-practice-memory').onclick=()=>{
+ try{
+  localStorage.removeItem(PRACTICE_MEMORY_KEY);
+  $('#practice-memory-form').reset();
+  memoryDraft=null;
+  updatePracticeSummary();
+  $('#practice-memory-status').textContent='Practice memory cleared.';
+ }catch{$('#practice-memory-status').textContent='This browser could not clear practice memory.';}
+};
+
+$('#player-analysis-button').onclick=()=>$('#player-analysis-dialog').showModal();
+$('#close-player-analysis').onclick=()=>$('#player-analysis-dialog').close();
+const localSeasonDate=new Date();
+$('#nba-season').value=localSeasonDate.getFullYear()+(localSeasonDate.getMonth()>=6?1:0);
+$('#player-analysis-example').onclick=()=>{
+ $('#nba-player-first').value='Stephen Curry';
+ $('#nba-player-second').value='Nikola Jokic';
+ $('#nba-season').value='2026';
+ $('#nba-cutoff').value='';
+ $('#nba-team-focus').value='spacing';
+ $('#nba-my-style').value='I handle the ball, but I often stand still after passing. I want to create open threes without the ball.';
+};
+
+function nbaScoringWeights(){
+ return Object.fromEntries([...document.querySelectorAll('[data-nba-weight]')]
+  .map(input=>[input.dataset.nbaWeight,input.valueAsNumber]));
+}
+
+function updateWaiverHint(){
+ const weekly=$('#waiver-mode').value==='week';
+ $('#waiver-candidates-hint').textContent=weekly?
+  'Enter up to 8 available players, one per line: player name | games you can actually start this week.':
+  'Enter up to 8 available players, one full name per line.';
+ $('#waiver-candidates').placeholder=weekly?'Naz Reid | 3\nMalik Monk | 2':'Naz Reid\nMalik Monk';
+}
+
+function openWaiver(){
+ $('#player-analysis-dialog').close();
+ const season=$('#nba-season').valueAsNumber;
+ const weights=nbaScoringWeights();
+ $('#waiver-settings').textContent=`Season ${season-1}–${season}. Using your NBA player analysis Fantasy weights: ${Object.entries(weights).map(([key,value])=>`${key} ${value}`).join(' · ')}.`;
+ updateWaiverHint();
+ $('#waiver-dialog').showModal();
+}
+
+$('#open-waiver-selection').onclick=openWaiver;
+$('#close-waiver').onclick=()=>$('#waiver-dialog').close();
+$('#waiver-back').onclick=()=>{
+ $('#waiver-dialog').close();
+ $('#player-analysis-dialog').showModal();
+};
+$('#waiver-mode').onchange=updateWaiverHint;
+$('#waiver-example').onclick=()=>{
+ const weekly=$('#waiver-mode').value==='week';
+ $('#waiver-candidates').value=weekly?'Naz Reid | 3\nMalik Monk | 2\nObi Toppin | 4':'Naz Reid\nMalik Monk\nObi Toppin';
+};
+
+function waiverEntries(text,weekly){
+ const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+ if(!lines.length||lines.length>8)throw new Error('Enter one to eight available players.');
+ return lines.map(line=>{
+  const [name,games,...extras]=line.split(/[|｜]/).map(part=>part.trim());
+  if(!name||extras.length||(weekly&&!/^[0-7]$/.test(games||'')))
+   throw new Error('For this week, enter each full name followed by | and a usable game count from 0 to 7.');
+  return weekly?{name,playable_games:Number(games)}:{name};
+ });
+}
+
+function renderWaiver(result,panel){
+ panel.replaceChildren();
+ const title=document.createElement('h3');
+ title.textContent=result.recommended?`Top add: ${result.recommended}`:'No ranked add found';
+ panel.append(title);
+ paragraph(`Ranking: ${result.basis} · Through ${result.as_of}`,panel);
+ if(result.mode==='week')paragraph('Uses the games you entered. Confirm game-day availability and open lineup slots.',panel);
+ if(result.candidates.length)nbaTable(panel,['Player','Eligible','Recent FP/G','Season FP/G',
+   result.mode==='week'?'Usable games':'Projected FP/G',result.mode==='week'?'Estimated total':'Ranking score'],
+  result.candidates.map(row=>[row.name,row.positions.join('/')||'—',nbaNumber(row.recent_points_per_game),
+   nbaNumber(row.season_points_per_game),
+   result.mode==='week'?String(row.playable_games):nbaNumber(row.projected_points_per_game),nbaNumber(row[result.metric])]));
+ for(const row of result.candidates){
+  const heading=document.createElement('h4');
+  heading.textContent=row.name;
+  panel.append(heading);
+  paragraph(`Candidate injury status: ${row.injury.availability}`,panel);
+  if(row.injury.source_url)renderDrillSource({title:'ESPN team injury report',url:row.injury.source_url},panel);
+  for(const teammate of row.injury.teammates){
+   const comparison=teammate.comparison;
+   paragraph(`${teammate.name} is listed ${teammate.status.toLowerCase()} and shares a position. Check the rotation for a possible opportunity.`,panel);
+   if(comparison?.with_minutes!==undefined){
+    paragraph(`With teammate: ${nbaNumber(comparison.with_minutes)} min and ${nbaNumber(comparison.with_fga)} FGA per game (${comparison.with_games} games). Without: ${nbaNumber(comparison.without_minutes)} min and ${nbaNumber(comparison.without_fga)} FGA (${comparison.without_games} games).`,panel);
+    if(comparison.opportunity_up)paragraph('Higher minutes or shot attempts were observed in the games without this teammate.',panel);
+   }else{
+    paragraph('The game logs do not provide enough comparable appearances to measure a change.',panel);
+   }
+   if(teammate.if_still_out_estimated_points!==undefined)
+    paragraph(`If the teammate stays out and that past rate repeats: ${nbaNumber(teammate.if_still_out_estimated_points)} FP across your usable games. Scenario only.`,panel);
+  }
+  renderDrillSource({title:`${row.name} · ESPN game log`,url:row.source_url},panel);
+ }
+ if(result.candidates.some(row=>row.injury.teammates.length))
+  paragraph('Minutes and shot attempts are indicators of opportunity. Absence splits are observational, and injury scenarios are shown separately from the main ranking.',panel);
+ for(const row of result.skipped)paragraph(`${row.name}: ${row.reason}`,panel);
+}
+
+$('#waiver-form').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('#generate-waiver');
+ if(button.disabled)return;
+ const panel=$('#waiver-result');
+ try{
+  const mode=$('#waiver-mode').value;
+  const request={
+   season:$('#nba-season').valueAsNumber,mode,position:$('#waiver-position').value||null,
+   candidates:waiverEntries($('#waiver-candidates').value,mode==='week'),weights:nbaScoringWeights()
+  };
+  button.disabled=true;
+  panel.textContent='Checking ESPN game logs and team injury reports…';
+  const response=await fetch('/waiver-selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+  const result=await response.json();
+  if(!response.ok)throw new Error([result.message,result.next_step].filter(Boolean).join(' ')||'Check the waiver inputs.');
+  renderWaiver(result,panel);
+ }catch(error){panel.textContent=error instanceof TypeError?'Could not reach AI Assistant Coach. Try again.':error.message;}
+ finally{button.disabled=false;}
+};
+
+function nbaNumber(value){return Number.isFinite(value)?value.toFixed(1):'—';}
+
+function nbaTable(panel, columns, rows){
+ const wrap=document.createElement('div');
+ wrap.className='nba-table-wrap';
+ const table=document.createElement('table');
+ table.className='nba-table';
+ const head=table.createTHead().insertRow();
+ for(const value of columns){
+  const cell=document.createElement('th');
+  cell.scope='col';cell.textContent=value;head.append(cell);
+ }
+ const body=table.createTBody();
+ for(const [label,...values] of rows){
+  const row=body.insertRow();
+  const cell=document.createElement('th');
+  cell.scope='row';cell.textContent=label;row.append(cell);
+  for(const value of values)row.insertCell().textContent=value;
+ }
+ wrap.append(table);
+ panel.append(wrap);
+}
+
+function renderNBAAnalysis(result,panel){
+ panel.replaceChildren();
+ const columns=['Metric',...result.players.map(player=>player.name)];
+ const heading=text=>{
+  const title=document.createElement('h3');title.textContent=text;panel.append(title);
+ };
+ const metric=(name,read)=>[name,...result.players.map(read)];
+ heading('NBA regular-season performance');
+ paragraph(`${result.season-1}–${result.season} · Through ${result.as_of} · Actual games played`,panel);
+ nbaTable(panel,columns,[
+  metric('Games',p=>String(p.season_stats.games)),
+  ...[['Points / game','PTS'],['Rebounds / game','REB'],['Assists / game','AST'],['3-point attempts / game','3PA']]
+   .map(([label,key])=>metric(label,p=>nbaNumber(p.season_stats.stats_per_game[key]))),
+  metric('Effective FG %',p=>nbaNumber(p.season_stats.effective_fg_percentage)),
+ ]);
+ heading('For your team');
+ const reference=result.team_reference;
+ paragraph(reference.focus,panel);
+ paragraph(`${reference.stat}: ${reference.references.map(row=>`${row.player} ${nbaNumber(row.value)}`).join(' · ')}`,panel);
+ paragraph(reference.watch,panel);
+ if(result.style_lesson){
+  const lesson=result.style_lesson;
+  heading(`Your style vs. ${lesson.player}`);
+  paragraph(lesson.comparison,panel);
+  paragraph(`${lesson.source?'Technique from film study':'What to watch'}: ${lesson.technique}`,panel);
+  paragraph(`Try this: ${lesson.practice_tip}`,panel);
+  if(lesson.source)renderDrillSource(lesson.source,panel);
+ }else if(result.style_notice)paragraph(result.style_notice,panel);
+ const practice=document.createElement('button');
+ practice.type='button';practice.className='text-button';practice.textContent='Bring this focus into practice planning';
+ practice.onclick=()=>{
+  $('#player-analysis-dialog').close();
+  $('#practice-plan-button').click();
+  $('#practice-description').value=result.style_lesson?.practice_tip||reference.practice_prompt;
+  $('#practice-description').focus();
+ };
+ panel.append(practice);
+
+ heading('For your Fantasy team');
+ const waiverButton=document.createElement('button');
+ waiverButton.type='button';waiverButton.className='text-button';waiverButton.textContent='Compare available waiver players';
+ waiverButton.onclick=openWaiver;
+ panel.append(waiverButton);
+ const fantasyRows=[
+  metric('Season fantasy points / game',p=>nbaNumber(p.season_stats.fantasy_points_per_game)),
+  metric('Recent fantasy points / game (up to 10)',p=>`${nbaNumber(p.recent_stats.fantasy_points_per_game)} (${p.recent_stats.games} games)`),
+  metric('Recent fantasy points / game (up to 4)',p=>`${nbaNumber(p.recent_four.fantasy_points_per_game)} (${p.recent_four.games} games)`),
+  metric('Baseline before last 10',p=>nbaNumber(p.trend?.baseline.fantasy_points_per_game)),
+ ];
+ nbaTable(panel,columns,fantasyRows);
+ for(const player of result.players){
+  const trend=player.trend;
+  paragraph(trend?`${player.name}: ${trend.signal.replaceAll('_',' ')}. ${trend.reason}`:
+   `${player.name}: the buy-low / sell-high screen needs at least 20 appearances.`,panel);
+ }
+ if(result.players.some(player=>player.projection)){
+  heading('Current ESPN projections');
+  paragraph('Projected points are separate from actual results.',panel);
+  nbaTable(panel,columns,[
+   metric('League rank',p=>p.projection?.rank??'—'),
+   metric('Projected fantasy points / game',p=>nbaNumber(p.projection?.projected_fantasy_points_per_game)),
+  ]);
+  if(result.projection_source)renderDrillSource({title:'ESPN season projections',url:result.projection_source.url},panel);
+ }
+ heading('Sources');
+ for(const player of result.players){
+  const line=document.createElement('p');
+  renderDrillSource({title:`${player.name} · ESPN game log`,url:player.source.url},line);
+  panel.append(line);
+ }
+}
+
+$('#player-analysis-form').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('#generate-player-analysis');
+ if(button.disabled)return;
+ button.disabled=true;
+ const panel=$('#player-analysis-result');
+ panel.textContent='Loading ESPN player data…';
+ try{
+  const weights=nbaScoringWeights();
+  const request={
+   players:[$('#nba-player-first').value.trim(),$('#nba-player-second').value.trim()].filter(Boolean),
+   season:$('#nba-season').valueAsNumber,as_of:$('#nba-cutoff').value||null,
+   team_focus:$('#nba-team-focus').value,my_style:$('#nba-my-style').value.trim(),weights
+  };
+  const response=await fetch('/player-analysis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+  const result=await response.json();
+  if(!response.ok)throw new Error([result.message,result.next_step].filter(Boolean).join(' ')||'Check the player names, season, dates, and scoring weights.');
+  renderNBAAnalysis(result,panel);
+ }catch(error){panel.textContent=error instanceof TypeError?'Could not reach AI Assistant Coach. Try again.':error.message;}
+ finally{button.disabled=false;}
+};
+
+$('#game-plan-button').onclick=()=>$('#game-plan-dialog').showModal();
+$('#close-game-plan').onclick=()=>$('#game-plan-dialog').close();
+$('#game-plan-example').onclick=()=>{
+ $('#game-roster').value=[
+  'Jordan | PG | steady ball handler',
+  'Sam | SG | outside shooter',
+  'Casey | SF | perimeter defender',
+  'Riley | PF | low-post scorer and strong rebounder',
+  'Avery | C | rim protector and rebounder',
+  'Morgan | PG/SG | second ball handler and shooter',
+  'Taylor | SF/PF | wing defender',
+ ].join('\n');
+ $('#game-opponent').value='Two quick guards press full court. Their center is a strong offensive rebounder. They run after turnovers.';
+};
+
+function renderGamePlan(plan,panel){
+ panel.replaceChildren();
+ function heading(text){
+  const item=document.createElement('h3');
+  item.textContent=text;
+  panel.append(item);
+ }
+ heading('Starting lineup');
+ paragraph(plan.starters.join(' · '),panel);
+ for(const player of plan.starter_assignments)paragraph(`${player.player}: ${player.assignments.join('; ')}`,panel);
+
+ heading('Rotation and substitutions');
+ paragraph(plan.notes,panel);
+ const timeline=document.createElement('ol');
+ for(const shift of plan.rotation){
+  const item=document.createElement('li');
+  const label=document.createElement('strong');
+  label.textContent=`Period ${shift.period} · ${shift.from_minute}–${shift.to_minute} min elapsed`;
+  item.append(label);
+  paragraph(shift.lineup.join(' · '),item);
+  if(shift.in.length)paragraph(`In: ${shift.in.join(', ')} · Out: ${shift.out.join(', ')}`,item);
+  timeline.append(item);
+ }
+ panel.append(timeline);
+ paragraph(`Planned minutes: ${plan.minutes.map(row=>`${row.player} ${row.minutes}`).join(' · ')}`,panel);
+
+ heading('Matchup adjustments');
+ for(const tactic of plan.tactics){
+  const topic=document.createElement('h4');
+  topic.textContent=tactic.matchup;
+  panel.append(topic);
+  paragraph(`Offense: ${tactic.offense}`,panel);
+  paragraph(`Defense: ${tactic.defense}`,panel);
+  paragraph(`Substitution cue: ${tactic.substitution}`,panel);
+ }
+}
+
+$('#game-plan-form').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('#generate-game-plan');
+ if(button.disabled)return;
+ button.disabled=true;
+ const panel=$('#game-plan-result');
+ panel.textContent='Building the starting lineup and rotation…';
+ try{
+  const request={
+   roster:$('#game-roster').value.trim(),opponent:$('#game-opponent').value.trim(),
+   on_court:$('#game-on-court').valueAsNumber,periods:$('#game-periods').valueAsNumber,
+   period_minutes:$('#game-period-minutes').valueAsNumber,shift_minutes:$('#game-shift-minutes').valueAsNumber,
+   priority:$('#game-priority').value
+  };
+  const response=await fetch('/game-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Check the roster and game format, then try again.');
+  renderGamePlan(result,panel);
+ }catch(error){panel.textContent=error instanceof TypeError?'Could not reach AI Assistant Coach. Try again.':error.message;}
+ finally{button.disabled=false;}
+};
+
+$('#practice-plan-button').onclick=()=>{
+ $('#repeat-saved-plan').hidden=!readPracticeMemory().saved_schedule;
+ $('#practice-plan-dialog').showModal();
+};
+$('#repeat-saved-plan').onclick=()=>{
+ const saved=readPracticeMemory().saved_schedule;
+ if(!saved)return;
+ $('#practice-description').value='Repeat the saved plan';
+ $('#practice-players').value=saved.players;
+ $('#practice-court').value=saved.court;
+ $('#practice-minutes').value=saved.minutes;
+ $('#practice-plan-result').textContent='Confirm or update today’s resources, then build and check the plan.';
+ $('#practice-players').focus();
+};
+$('#close-practice-plan').onclick=()=>$('#practice-plan-dialog').close();
+$('#repeat-from-home').onclick=()=>{
+ $('#practice-plan-button').click();
+ $('#repeat-saved-plan').click();
+};
+$('#tactics-nav').onclick=()=>{
+ const question=$('#question');
+ question.scrollIntoView({block:'center'});
+ question.focus({preventScroll:true});
+};
+for(const button of document.querySelectorAll('[data-open]')){
+ button.addEventListener('click',()=>document.getElementById(button.dataset.open).click());
+}
+window.addEventListener('storage',event=>{
+ if(event.key===PRACTICE_MEMORY_KEY||event.key===null)updatePracticeSummary();
+});
+updatePracticeSummary();
+
+function renderDrillSource(source, parent){
+ const link=document.createElement('a');
+ link.href=source.url;
+ link.textContent=source.title;
+ link.target='_blank';
+ link.rel='noopener noreferrer';
+ parent.append(link);
+}
+
+function renderReviewDrills(result, panel){
+ const title=document.createElement('h3');
+ title.textContent='Drill ideas for coach review';
+ panel.append(title);
+ paragraph(`Training focus: ${result.focus}`,panel);
+ paragraph('The sources describe what to practice. Review the suggested setup before running it.',panel);
+ const items=document.createElement('ul');
+ for(const candidate of result.review_candidates){
+  const item=document.createElement('li');
+  const name=document.createElement('strong');
+  name.textContent=candidate.name;
+  item.append(name);
+  paragraph(`Source idea: ${candidate.source_idea}`,item);
+  const court=candidate.court==='half'?'half court':'full court';
+  paragraph(`Suggested setup: ${candidate.players} players · ${court} · ${candidate.minutes} min`,item);
+  paragraph(candidate.setup,item);
+  renderDrillSource(candidate.source,item);
+  items.append(item);
+ }
+ panel.append(items);
+}
+
+function renderPracticePlan(result, request, panel=$('#practice-plan-result')){
+
+ panel.replaceChildren();
+ if(result.status==='no_saved_plan'){
+  paragraph(result.message,panel);
+  return;
+ }
+ if(result.status==='needs_replacement_approval'){
+  paragraph(result.message,panel);
+  for(const conflict of result.rejected_conflicts)paragraph(conflict,panel);
+  const approve=document.createElement('button');
+  approve.type='button';approve.className='text-button';
+  approve.textContent='Approve replacements';
+  approve.onclick=()=>{
+   if(request.players!==$('#practice-players').valueAsNumber||request.court!==$('#practice-court').value||
+      request.minutes!==$('#practice-minutes').valueAsNumber||request.description!==$('#practice-description').value.trim()){
+    panel.textContent='Today’s details changed. Check the updated plan before approving changes.';
+    return;
+   }
+   submitPracticePlan({...request,replacement_approval:result.approval_token});
+  };
+  panel.append(approve);
+  return;
+ }
+ if(result.status==='review'){
+  renderReviewDrills(result,panel);
+  return;
+ }
+ if(result.status==='clarify'||result.status==='unsupported'){
+  paragraph(result.message,panel);
+  if(result.web_notice)paragraph(result.web_notice,panel);
+  if(result.status==='unsupported'){
+   const research=document.createElement('button');
+   research.type='button';research.className='text-button';research.textContent='Ask AI Assistant Coach about this situation';
+   research.onclick=()=>{
+    $('#practice-plan-dialog').close();
+    const question=$('#question');
+    question.value=`Suggest basketball drills for this situation: ${request.description}
+We have ${request.players} players, a ${request.court} court, and ${request.minutes} minutes.`;
+    question.focus();
+   };
+   panel.append(research);
+  }
+  return;
+ }
+ const title=document.createElement('h3');
+ title.textContent=result.status==='checked'?'Plan passed resource checks':'No plan fits these limits';
+ panel.append(title);
+ paragraph(`Training focus: ${result.focus}`,panel);
+ if(result.rejected_conflicts?.length){
+  paragraph('Draft held back by these checks:',panel);
+  for(const conflict of result.rejected_conflicts)paragraph(conflict,panel);
+ }
+ if(result.status!=='checked'){
+  if(result.web_notice)paragraph(result.web_notice,panel);
+  paragraph(result.message||'Try more players, more time, or a different practice request.',panel);
+  return;
+ }
+ const court=request.court==='half'?'half court':'full court';
+ paragraph(`${result.used_minutes} of ${request.minutes} minutes · ${request.players} players · ${court}`,panel);
+ if(result.source==='catalog')paragraph('This schedule was assembled from the drill catalog.',panel);
+ if(result.source==='saved')paragraph('The saved drills, order and durations were preserved.',panel);
+ if(result.source==='revised_saved')paragraph('This schedule includes the replacements you approved.',panel);
+ if(result.source==='web')paragraph('The local catalog had no suitable plan. These drills came from online coaching sources.',panel);
+ const items=document.createElement('ol');
+ for(const block of result.blocks){
+  const item=document.createElement('li');
+  const heading=document.createElement('strong');
+  heading.textContent=`${block.name} · ${block.minutes} min${block.estimated_minutes?' (suggested)':''}`;
+  item.append(heading);
+  paragraph(block.steps,item);
+  if(block.source?.url)renderDrillSource(block.source,item);
+  items.append(item);
+ }
+ panel.append(items);
+ const remember=document.createElement('button');
+ remember.type='button';remember.className='text-button';remember.textContent='Add checked plan to practice memory';
+ remember.onclick=()=>{
+  if($('#practice-plan-dialog').open)$('#practice-plan-dialog').close();
+  const details=`${result.focus} · ${request.players} players · ${court} · ${request.minutes} min available`;
+  const drills=result.blocks.map(block=>`${block.minutes} min: ${block.name}. ${block.steps}${block.source?` Source: ${block.source.url}`:''}`);
+  const schedule=result.blocks.every(block=>block.drill_id&&block.goal)?{
+   goal:result.blocks[0].goal,players:request.players,court:request.court,minutes:request.minutes,
+   blocks:result.blocks.map(block=>({drill_id:block.drill_id,minutes:block.minutes}))
+  }:undefined;
+  showPracticeMemory([details,...drills].join('\n'),schedule);
+ };
+ panel.append(remember);
+}
+
+$('#practice-plan-form').onsubmit=event=>{
+ event.preventDefault();
+ const description=$('#practice-description').value.trim();
+ if(description.length<2){
+  $('#practice-plan-result').textContent='Describe a specific practice situation.';
+  $('#practice-description').focus();
+  return;
+ }
+ const memory=readPracticeMemory();
+ submitPracticePlan({
+  description,players:$('#practice-players').valueAsNumber,
+  court:$('#practice-court').value,minutes:$('#practice-minutes').valueAsNumber,
+  previous_plan:memory.previous_plan||'',
+  ...(memory.saved_schedule?{saved_schedule:memory.saved_schedule}:{})
+ });
+};
+
+async function submitPracticePlan(request){
+ const submit=$('#generate-practice-plan');
+ if(submit.disabled)return;
+ submit.disabled=true;
+ const panel=$('#practice-plan-result');
+ panel.textContent='Finding a training focus and checking available drills…';
+ try{
+  const res=await fetch('/practice-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+  const result=await res.json();
+  if(!res.ok)throw new Error(result.error||'Could not check the plan. Review your inputs and try again.');
+  renderPracticePlan(result,request);
+ }catch(error){panel.textContent=error instanceof TypeError?'Could not reach AI Assistant Coach. Try again.':error.message;}
+ finally{submit.disabled=false;}
+}
+
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Escape all model text first. Only create allowlisted links; never render model HTML.
 function inline(s){return escapeHtml(s).replace(/\[([^\]]+)\]\(([^\s)]+)\)/g,(m,label,url)=>{
@@ -61,9 +624,21 @@ function answerMessage(data){const el=document.createElement('article');el.class
  const report=document.createElement('div');report.className='report';const [body,sources]=String(data.response||'No response.').split('\n\n## Sources\n\n');report.innerHTML=markdown(body);el.append(report);
  if(data.research?.diagram){try{renderTacticsDiagram(data.research.diagram,el,data.research.citations||[]);}catch{console.warn('The optional diagram could not be rendered.');}}
  if(sources){const details=document.createElement('details');details.className='trace';const summary=document.createElement('summary');summary.textContent='Sources';const content=document.createElement('div');content.innerHTML=markdown(sources);details.append(summary,content);el.append(details);}
- if(data.research){const meta=document.createElement('div');meta.className='report-meta';for(const t of [data.research.status,`${data.research.rounds||0} research rounds`,`${data.research.researchers||0} researchers`,`${data.research.citations?.length||0} citations`]){const span=document.createElement('span');span.textContent=t;meta.append(span);}el.append(meta);}
+ if(data.research?.practice?.status==='checked'){
+  const plan=document.createElement('section');
+  plan.className='practice-plan-result';
+  renderPracticePlan(data.research.practice,data.research.practice.resources,plan);
+  el.append(plan);
+ }
+ if(data.research&&!data.research.practice){const meta=document.createElement('div');meta.className='report-meta';for(const t of [data.research.status,`${data.research.rounds||0} research rounds`,`${data.research.researchers||0} researchers`,`${data.research.citations?.length||0} citations`]){const span=document.createElement('span');span.textContent=t;meta.append(span);}el.append(meta);}
  if(data.tool_calls?.length){const details=document.createElement('details');details.className='trace';const summary=document.createElement('summary');summary.textContent=`Research trace · ${data.tool_calls.length} calls, including sub-agents`;details.append(summary);
  for(const trace of data.tool_calls){const row=document.createElement('div');row.className='trace-entry';const name=document.createElement('strong');name.textContent=trace.agent+' → '+trace.name;const pre=document.createElement('pre');pre.textContent=JSON.stringify({args:trace.args,result:trace.result},null,2);row.append(name,pre);details.append(row);}el.append(details);}
+ if(data.research?.status==='complete'&&data.research?.answer_goal==='practical_advice'){
+  const remember=document.createElement('button');
+  remember.type='button';remember.className='text-button';remember.textContent='Add to practice memory';
+  remember.onclick=()=>showPracticeMemory(body);
+  el.append(remember);
+ }
  $('#conversation').append(el);return el;}
 function openDrawer(title){$('#drawer-title').textContent=title;$('#drawer-body').replaceChildren();if(!$('#drawer').open)$('#drawer').showModal();}
 function paragraph(text,parent=$('#drawer-body')){const p=document.createElement('p');p.textContent=text;parent.append(p);return p;}
@@ -73,20 +648,22 @@ $('#close-drawer').onclick=()=>$('#drawer').close();
 $('#catalog-button').onclick=async()=>{openDrawer('Source index');try{const [c,m]=await Promise.all([fetchJson('/catalog'),fetchJson('/manifest')]);paragraph(`${m.acb_game_count} annotated ACB games · ${m.acb_action_count.toLocaleString()} actions · ${m.acb_aggregate_game_count} games in season aggregates · ${m.game_count} NBA games · ${m.passage_count} passages`);paragraph('Retrieved: '+m.retrieved_at);paragraph(c.scope);paragraph(c.web_search_available?'Web search is available for questions outside the source library.':'This deployment uses the source library. Web search is not configured.');for(const d of c.documents){const item=document.createElement('div');item.className='source-card';const a=document.createElement('a');a.textContent=d.title;a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';const small=document.createElement('small');small.textContent=[d.kind,d.team,d.season].filter(Boolean).join(' · ');item.append(a,small);$('#drawer-body').append(item);}for(const limit of m.limitations)paragraph(limit);}catch(err){paragraph(err.message);}};
 $('#context-button').onclick=()=>{if(sessionId&&typeof showContext==='function')showContext(sessionId);else{openDrawer('Agent contexts');paragraph('Start a research run to inspect the actual context supplied to each agent.');}};
 async function submitQuestion(text){if(busy)return;busy=true;$('#intro').hidden=true;userMessage(text);$('#question').value='';$('#send').disabled=true;$('#progress').hidden=false;$('#activities').replaceChildren();controller=new AbortController();const start=Date.now();const timer=setInterval(()=>$('#elapsed').textContent=Math.floor((Date.now()-start)/1000)+'s',1000);let received=false;
- try{const sendRequest=()=>fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,session_id:sessionId}),signal:controller.signal});let r=await sendRequest();
- if(r.status===404&&sessionId){sessionId=null;sessionStorage.removeItem('courtlab-session');$('#conversation').replaceChildren();answerMessage({response:'Your previous session expired. This request starts a new chat; include any earlier roster or practice constraints.'});userMessage(text);r=await sendRequest();}
+ try{
+ const practiceMemory=readPracticeMemory();
+ const sendRequest=()=>fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  message:text,session_id:sessionId,
+  ...(Object.values(practiceMemory).some(Boolean)?{practice_memory:practiceMemory}:{})
+ }),signal:controller.signal});let r=await sendRequest();
+ if(r.status===404&&sessionId){sessionId=null;sessionStorage.removeItem('courtlab-session');$('#conversation').replaceChildren();answerMessage({response:'Your previous session expired. This request starts a new chat and can still use your saved practice memory.'});userMessage(text);r=await sendRequest();}
  if(!r.ok){const d=await r.json();throw new Error(d.response||'Request failed.');}
  const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';
  while(true){const {value,done}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});let end;while((end=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,end);buffer=buffer.slice(end+2);const raw=frame.split('\n').find(x=>x.startsWith('data: '));if(!raw)continue;const event=JSON.parse(raw.slice(6));if(event.type==='start'){if(typeof resetContext==='function')resetContext();sessionId=event.session_id;sessionStorage.setItem('courtlab-session',sessionId);}else if(event.type==='activity'||event.type==='tool'){const line=document.createElement('div');const b=document.createElement('b');b.textContent=event.agent+' · ';line.append(b,document.createTextNode(event.type==='tool'?event.name:event.text));$('#activities').append(line);$('#activities').scrollTop=$('#activities').scrollHeight;}else if(event.type==='done'){received=true;answerMessage(event);if(event.status_code>=400)$('#question').value=text;}}
  if(done)break;}
  if(!received)throw new Error('The connection ended before a report arrived. Please retry.');
- }catch(err){$('#question').value=text;answerMessage({response:err.name==='AbortError'?'Research stopped.':err instanceof TypeError?'Cannot reach CourtLab. Check the server and retry. Your question has been kept in the input.':err.message});}
+ }catch(err){$('#question').value=text;answerMessage({response:err.name==='AbortError'?'Research stopped.':err instanceof TypeError?'Cannot reach AI Assistant Coach. Check the server and retry. Your question has been kept in the input.':err.message});}
  finally{clearInterval(timer);busy=false;$('#send').disabled=false;$('#progress').hidden=true;$('#question').focus();}}
 $('#question-form').onsubmit=e=>{e.preventDefault();const text=$('#question').value.trim();if(text)submitQuestion(text);};
 $('#question').onkeydown=e=>{if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229)return;e.preventDefault();if(!busy)$('#question-form').requestSubmit();};
-for (const link of document.querySelectorAll('.manual-index a')) {
- link.addEventListener('click', () => { $('#intro').hidden = false; });
-}
 for (const button of document.querySelectorAll('button[data-query]')) {
  button.onclick = () => {
   if (busy) return;

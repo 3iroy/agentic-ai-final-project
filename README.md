@@ -1,12 +1,38 @@
-# CourtLab — From Film to Your Court
+# AI Assistant Coach — Basketball Game & Practice Planner
 
-[Open CourtLab](https://courtlab-avomiaf4aq-ue.a.run.app) — sign in with a Columbia account.
+[Open AI Assistant Coach on Cloud Run](https://agentic-ai-final-project-176221542819.us-east1.run.app) — sign in with a Columbia account.
 
-CourtLab helps amateur players, student teams and developing coaches research basketball tactics,
-connect coaching principles to real game evidence, and develop a practical plan for their roster.
+AI Assistant Coach builds game plans and practice schedules around the players a coach has available.
+It suggests starting lineups, rotations and matchup adjustments, and connects tactical questions
+to coaching principles and game evidence. The project builds on the original CourtLab.
 Its core sources are **WABC Levels 1–3** and **SkillCorner ACB 2025–26 annotations and offensive aggregates**.
 Selected Warriors and Heat playoff cases provide additional examples. It does not watch video,
 reconstruct full team playbooks, or promise that an amateur adaptation will improve win rates.
+
+## Try the final project
+
+1. **Plan a matchup.** Open **Game planner**, load the sample roster and enter “The other team
+   has one noticeably smaller defender.” Build the plan. Look for a starting lineup, substitutions
+   by shift, and a conditional size-mismatch play under **Matchup adjustments**.
+2. **Repeat a checked practice.** Open **Practice planner**, enter “We give up layups after
+   turnovers; practice getting back and stopping the ball,” and choose 8 players, half court
+   and 25 minutes. Save the checked plan via **Add checked plan to practice memory** and
+   **Save memory**. Open **New chat**, say “Repeat the last practice plan,” and confirm the same
+   resources. The original drills, order and times should return unchanged. If your saved plan
+   contains a drill that exceeds the new attendance, the assistant should ask before replacing it.
+3. **Compare fantasy waiver candidates.** Open **NBA player analysis → Fantasy waiver selection**,
+   load the sample shortlist, and rank it in **Fill a spot this week** mode. Look for a ranking
+   based on your scoring weights and playable games. ESPN injury notes and supported role splits
+   appear separately when available; names and ranks can change with the data.
+
+## Final project concepts
+
+| Concept | Course group | Implementation |
+| --- | --- | --- |
+| Memory across sessions | Memory and Context | `app.js` stores confirmed catalog plans, and `app.py` reuses them across chats. |
+| Guardrails | Tools and Harnesses | `practice.py` checks attendance, court, duration, and web-drill setup before publishing. |
+| Human-in-the-loop approval | Tools and Harnesses | `app.py` withholds incompatible replacements until the coach approves the exact plan and resource limits. |
+| Offline eval suite | Evaluation | `evals/practice_cases.json` and `evals/practice_eval.py` check the planner with fixed cases. |
 
 ## Run locally
 
@@ -327,6 +353,115 @@ Sessions are process-local, expire after one hour idle, and disappear on restart
 20 user turns, with only the latest 8 messages supplied to the Lead; repeat older essential constraints.
 There are at most 100 sessions and 3 active research runs per instance. Run one worker.
 
+### Practice memory across chats
+
+Open **Practice memory**, add the team's usual roster, court or practice time and optionally a
+previous plan, then select **Save memory**. A completed practical-advice report also offers
+**Add to practice memory**, which opens the editor for review before saving. In **New research**,
+ask for an adjustment such as “Use my previous plan, but two players are out.” New details take
+priority over saved defaults.
+
+Memory is saved in this browser's local storage for the site. It survives new chats and
+server restarts. It does not sync to other browsers or devices. **Clear memory** removes both
+saved fields. The UI sends the bounded fields as optional `practice_memory` in chat requests.
+The research pipeline uses them as coaching context and still retrieves evidence for factual claims.
+
+Saving a checked local-catalog schedule also saves its drill IDs, sequence and durations.
+Use **Repeat saved plan** in the planner, or ask for the last practice plan in chat. The
+planner uses the form's current resources, while chat asks about any missing resource.
+A fitting plan keeps its original sequence. If it needs changes, explicitly approve
+replacements first. Text-only memory and web-sourced plans can still guide advice but do
+not have the catalog IDs required for exact replay.
+
+### Pregame lineup and rotation
+
+Open **Game planner**. Add the available roster as one player per line using
+`name | position | playing style`, then describe the opponent's lineup and tendencies.
+Set 2–5 players on court per team, 1–4 periods, the period length, and the rotation
+interval. These settings describe the format you plan to play. The rotation can
+prioritize playing-time balance or favor matchup fit.
+
+The opponent description is classified into supported tendencies such as ball pressure,
+zone, size, perimeter shooting, transition pace, and a possible size mismatch. Try “They have
+one noticeably smaller player” with a low-post scorer listed on your roster. The plan suggests
+how to test the mismatch and offers an alternative if the defense keeps its matchups.
+A program uses roster roles and
+playing time to select each lineup. The plan shows starters and role assignments,
+substitutions by shift, projected minutes, and offense, defense, and substitution cues.
+Check the relevant competition's rules before using these timing checkpoints in a game.
+
+### NBA player analysis and Fantasy
+
+Open **NBA player analysis**, enter one or two NBA players, and select a season ending year.
+The panel compares actual ESPN regular-season games through the chosen date. The **For your
+team** section shows a stat related to the selected coaching focus, gives you a film-study
+question, and can carry the focus into the Practice planner. Describe your own playing
+style to get a comparison with one selected player, a technique to study, and a drill
+suggestion. The assistant links a matching local film-study passage when it can check
+the supporting text. Without that evidence, it frames the technique as something to
+look for. Box-score rates are not grades of a player's technique or fit.
+
+The **For your Fantasy team** section adapts the [original Fantasy Agent](https://github.com/3iroy/your-fantasy-agent)
+player lookup, box-score parser, custom points-league scoring, and last-10 versus earlier
+baseline screen. A buy-low / sell-high screen requires 20 appearances. Current ESPN
+projections are labeled separately from actual results and are omitted from historical
+as-of reports. Public ESPN data is retrieved on demand.
+
+### Fantasy waiver selection
+
+Open **NBA player analysis → Fantasy waiver selection** and paste up to eight players you have
+verified are available in your league. Both waiver modes share the season and points-league
+weights from the player-analysis form, with an optional position filter. This week ranks
+recent actual fantasy points per game times the usable games you enter. Longer-term ranks
+by ESPN projected per-game value when every candidate has a projection, and otherwise uses
+one consistent actual season basis.
+
+For the current season, CourtLab checks each candidate's NBA team roster injury status.
+When an overlapping teammate is listed out and the current-season game logs contain at least
+three same-team candidate appearances with and without them, it compares minutes, FGA, and
+fantasy points. A possible weekly upside scenario appears separately from the baseline.
+These splits do not establish causation or measure usage rate. The feature does not access
+league accounts, check Fantasy waiver availability, or submit claims.
+
+### Practice plan guardrails
+
+Open **Practice planner**, describe a situation in your own words, and enter the current player
+count, court and time. Try “We rush at shooters and give up straight-line drives.” AI Assistant Coach
+identifies the training focus before selecting drills. A vague or multi-goal request can prompt a
+clarifying question. When no local drill fits, the planner can search public coaching sources
+using the existing Tavily integration. Set `TAVILY_API_KEY` to enable it. The search receives a
+short basketball topic, without the user's full description or saved plan.
+The catalog covers sideline trap escapes, high-post attacks against a 2–3 zone, backdoor cuts
+against wing denial, baseline-inbound press breaks, fast breaks off rebounds, transition defense,
+pick-and-roll drop coverage, closeouts, and defensive box-outs. Each goal has its own drills and resource requirements.
+The planner proposes drill IDs and durations, and the server checks them against the drill
+catalog before showing a schedule. An invalid draft is replaced with a checked catalog
+schedule and its conflicts are listed. Web drills need a source excerpt that states player count
+and court setup, and are also checked against the time budget. A source link is displayed for
+each drill, and allocated times are marked as suggested if the source gives no duration.
+When an online source gives a relevant exercise but leaves setup details open, the planner can
+show an adaptation for coach review. It separates the source idea from the proposed player count,
+court and time. Suggestions awaiting review stay outside the checked schedule and practice memory.
+If neither route finds a usable exercise or technique, the planner explains what happened.
+A checked plan can be added to practice memory. To try the blocked state, describe sideline traps with 2 players and 3 minutes.
+
+### Practice planner offline evaluation
+
+The [fixed dataset](evals/practice_cases.json) contains eight scenarios, with the repeat-practice
+scenario split into three cases. The runner exercises the real practice-plan HTTP route with
+fixed model outputs and synthetic search excerpts. Checks cover local-first routing, resource
+limits, citations, pending reviews, clarification and search failure. No Tavily key is needed.
+
+```bash
+uv run python -m evals.practice_eval
+uv run python -m evals.practice_eval --strict
+```
+
+The repeat-practice cases cover asking for only missing resources in chat, preserving an
+exact saved schedule when it fits, and requiring approval before changing incompatible
+drills. Add `--live-classifier` to check the flagged intent cases with Vertex AI against the
+same inputs. Web excerpts and draft results stay fixed.
+
 ## Validation
 
 ```bash
@@ -350,16 +485,14 @@ The final interface, clarification questions and reports are English. Transient 
 
 ## Cloud Run and GitHub continuous deployment
 
-`Dockerfile` installs the frozen lock and packages the SQLite data. `cloudbuild.yaml` builds and
-pushes an image, then deploys the separate `courtlab` service in `us-east1`, using a dedicated runtime
-service account, one maximum instance, concurrency 3 and a 300-second request timeout. The runtime
-service account requires Vertex AI invocation access; build/deploy permissions belong to the build
-identity. No service account keys are committed.
+Developer Connect links this repository to a Cloud Build trigger for `main`.
+`cloudbuild.yaml` builds with Google's Python buildpack and `uv.lock`, then updates the
+dedicated `agentic-ai-final-project` Cloud Run service in `us-east1`. The buildpack
+entrypoint binds Uvicorn to `0.0.0.0:$PORT`. The Tavily key is mounted from Secret
+Manager. Cloud Run uses Identity-Aware Proxy for Columbia accounts.
 
-A **GitHub main-branch push trigger** must actually exist; the YAML alone is not continuous
-deployment. Deployment details and the verified URL belong in `submission.json` and
-`data/deployment.json`. `submission.json` uses `path: "research"` and inherits `ts3733` from Project 1;
-add any other team members before submission. The Cloud Run service is deployed. Developer Connect links this repository to Cloud Build in `us-east1`. The `courtlab-main` trigger runs `cloudbuild.yaml` for pushes to `main` and deploys to the existing CourtLab service. See `data/deployment.json` for the trigger and service identifiers.
+The original CourtLab deployment record in `data/deployment.json` is history from
+Project 2. See `submission.json` for the final project's service URL and author UNI.
 
 ## Research boundaries
 
