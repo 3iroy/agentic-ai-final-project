@@ -18,7 +18,7 @@ steps:
       - ${_SERVICE}
       - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE}:$COMMIT_SHA
       - --region=${_REGION}
-      - --service-account=${_SERVICE}@$PROJECT_ID.iam.gserviceaccount.com
+      - --service-account=${_RUNTIME_ACCOUNT}@$PROJECT_ID.iam.gserviceaccount.com
       - --update-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID,VERTEX_LOCATION=global
       - --update-secrets=TAVILY_API_KEY=courtlab-tavily-api-key:1
       - --memory=1Gi
@@ -33,6 +33,7 @@ substitutions:
   _REGION: us-east1
   _REPOSITORY: courtlab
   _SERVICE: agentic-ai-final-project
+  _RUNTIME_ACCOUNT: courtlab
 options:
   logging: CLOUD_LOGGING_ONLY
 timeout: 1200s
