@@ -485,7 +485,8 @@ The final interface, clarification questions and reports are English. Transient 
 
 ## Cloud Run and GitHub continuous deployment
 
-Developer Connect links this repository to a Cloud Build trigger for `main`.
+Continuous deployment uses a Developer Connect link for this repository and a
+Cloud Build trigger for pushes to `main`.
 `cloudbuild.yaml` builds with Google's Python buildpack and `uv.lock`, then updates the
 dedicated `agentic-ai-final-project` Cloud Run service in `us-east1`. The buildpack
 entrypoint binds Uvicorn to `0.0.0.0:$PORT`. The Tavily key is mounted from Secret
