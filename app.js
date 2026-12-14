@@ -630,7 +630,10 @@ function renderTacticsDiagram(d,parent,citations=[]){
  fig.append(caption);parent.append(fig);
 }
 
-function answerMessage(data){const el=document.createElement('article');el.className='message report-entry';const label=document.createElement('div');label.className='message-label';label.textContent=data.research?.status==='clarification'?'Clarify the question':'Research note';el.append(label);
+function answerMessage(data){const el=document.createElement('article');el.className='message report-entry';const label=document.createElement('div');label.className='message-label';
+ const status=data.research?.status;
+ const labels={clarification:'Clarify the question',welcome:'AI Assistant Coach'};
+ label.textContent=labels[status]||'Research note';el.append(label);
  const report=document.createElement('div');report.className='report';const [body,sources]=String(data.response||'No response.').split('\n\n## Sources\n\n');report.innerHTML=markdown(body);el.append(report);
  if(data.research?.diagram){try{renderTacticsDiagram(data.research.diagram,el,data.research.citations||[]);}catch{console.warn('The optional diagram could not be rendered.');}}
  if(sources){const details=document.createElement('details');details.className='trace';const summary=document.createElement('summary');summary.textContent='Sources';const content=document.createElement('div');content.innerHTML=markdown(sources);details.append(summary,content);el.append(details);}
@@ -640,7 +643,7 @@ function answerMessage(data){const el=document.createElement('article');el.class
   renderPracticePlan(data.research.practice,data.research.practice.resources,plan);
   el.append(plan);
  }
- if(data.research&&!data.research.practice){const meta=document.createElement('div');meta.className='report-meta';for(const t of [data.research.status,`${data.research.rounds||0} research rounds`,`${data.research.researchers||0} researchers`,`${data.research.citations?.length||0} citations`]){const span=document.createElement('span');span.textContent=t;meta.append(span);}el.append(meta);}
+ if(data.research&&status!=='welcome'&&!data.research.practice){const meta=document.createElement('div');meta.className='report-meta';for(const t of [data.research.status,`${data.research.rounds||0} research rounds`,`${data.research.researchers||0} researchers`,`${data.research.citations?.length||0} citations`]){const span=document.createElement('span');span.textContent=t;meta.append(span);}el.append(meta);}
  if(data.tool_calls?.length){const details=document.createElement('details');details.className='trace';const summary=document.createElement('summary');summary.textContent=`Research trace · ${data.tool_calls.length} calls, including sub-agents`;details.append(summary);
  for(const trace of data.tool_calls){const row=document.createElement('div');row.className='trace-entry';const name=document.createElement('strong');name.textContent=trace.agent+' → '+trace.name;const pre=document.createElement('pre');pre.textContent=JSON.stringify({args:trace.args,result:trace.result},null,2);row.append(name,pre);details.append(row);}el.append(details);}
  if(data.research?.status==='complete'&&data.research?.answer_goal==='practical_advice'){

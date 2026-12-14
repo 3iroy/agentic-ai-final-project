@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -42,6 +43,22 @@ capacity=asyncio.Semaphore(3)
 TIMEOUT=240
 MAX_SESSIONS=100
 REPLACEMENT_KEY = secrets.token_bytes(32)
+WELCOME_REQUEST = re.compile(
+    r"(?:hi|hello|hey)(?: (?:there|coach))?|good (?:morning|afternoon|evening)"
+    r"|what can you (?:do|help (?:me )?with)|how can you help(?: me)?",
+    re.IGNORECASE,
+)
+WELCOME = (
+    "Hey! I can help with both your basketball team and your fantasy league.\n\n"
+    "- **Tactics chat** helps you break down a play, solve a matchup problem, or study how a team plays.\n"
+    "- **Game planner** suggests starters, substitutions, and matchup adjustments for your roster.\n"
+    "- **Practice planner** builds drills around your goal, attendance, court space, and time.\n"
+    "- **Practice memory** lets you save a checked plan and repeat it in a new chat.\n"
+    "- **NBA player analysis** helps you study a player's style or compare fantasy value under your league's scoring.\n"
+    "- **Fantasy waiver selection** ranks your shortlist and explains the top pickup. "
+    "Open it from NBA player analysis.\n\n"
+    "What would you like to work on?"
+)
 
 class PracticeMemory(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
@@ -214,11 +231,16 @@ def resolve(data):
 async def perform(data,sid,emit):
     chat=chats[sid]
     async with chat['lock']:
-        repeat = chat_repeat(data, chat)
-        if repeat is not None:
-            answer, plan = repeat
-            meta = {'status': 'practice', 'practice': plan}
-            chat['history'] += [{'role': 'user', 'content': data.message.strip()},
+        message = data.message.strip()
+        show_welcome = WELCOME_REQUEST.fullmatch(message.rstrip("!?.").strip())
+        repeat = None if show_welcome else chat_repeat(data, chat)
+        if show_welcome or repeat is not None:
+            if show_welcome:
+                answer, meta = WELCOME, {'status': 'welcome'}
+            else:
+                answer, plan = repeat
+                meta = {'status': 'practice', 'practice': plan}
+            chat['history'] += [{'role': 'user', 'content': message},
                                 {'role': 'assistant', 'content': answer, 'tool_calls': [], 'research': meta}]
             chat['updated'] = time.time()
             return reply(answer, sid, research=meta), 200

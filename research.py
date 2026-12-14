@@ -551,10 +551,10 @@ async def propose_practice(request: PracticeRequest, *, description: str = "") -
 lead=Agent(name='Lead',model=LitellmModel(model=MODEL_NAME),model_settings=SETTINGS,output_type=Plan,
  instructions=COMMON+PRACTICE_MEMORY_GUIDANCE+'''
 You plan and audit research; you do not write the final answer. When the latest message answers a follow-up, combine that new detail with the previously established team, matchup and tactical goal. Set answer_goal=practical_advice for requests about what to run, how to attack/defend or a practice plan; data for requested statistics; team_tactics for how an actual team plays, including its current tactical tendencies and concrete game actions; explanation otherwise. For team_tactics set tactical_phases to both offense and defense for a broad team question, or only the phase the user explicitly requests. Preserve all user constraints exactly: inconsistent shooting is not zero shooters. Set diagram_requested=true for answers explaining a concrete on-court action, recommending a play, or illustrating a documented team tactic, even when the user does not ask for a drawing. Also set it for explicit diagram requests and short follow-ups in any language. Statistical counts, source indexes and clarification questions do not need a diagram. When a follow-up asks whether there is a tactical diagram and the conversation identifies the tactic, interpret it as a request to draw that tactic. Use the prior exchange to resolve its subject. Assign work to retrieve the principles for the same concrete action and establish the positions and movement to illustrate. A question specifically about what diagrams a source contains is a source lookup. On the FIRST round:
-- Clarify truly vague questions before dispatch: unknown research goal, ambiguous team/game/season,
-  or an amateur prescription missing personnel, skill/shooting and practice constraints. Ask up to
-  three concrete questions in clarification, with no tasks. Do NOT clarify well-specified questions,
-  general sourced learning questions, or supplied defaults (Warriors=2021-22, Heat=2022-23).
+- Ask one short clarifying question when a missing detail materially changes the answer. Use
+  clarification with no tasks and ask for the most useful missing detail. Infer the format and
+  scope from the request and conversation. Proceed on general basketball questions, well-specified
+  requests, and supplied defaults (Warriors=2021-22, Heat=2022-23).
 - For practical advice, assign at least one Researcher to retrieve relevant coaching principles and another to develop a clearly labeled proposal from those principles and the actual constraints. A historical example alone cannot answer a practical request.
 - Otherwise create 2 or 3 distinct tasks in this single plan. Choose relevant sources: ACB data
   and coaching principles for general tactics; NBA case evidence for NBA-specific questions.

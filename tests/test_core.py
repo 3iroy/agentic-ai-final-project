@@ -129,6 +129,29 @@ def test_chat_and_stream_share_project1_shape(monkeypatch):
     assert events[-1]['tool_calls'][0]['agent']=='Researcher 1'
     assert len(client.get('/sessions/'+data['session_id']).json()['messages'])==4
 
+@pytest.mark.parametrize('opening', ['Hello!', 'What can you do?'])
+def test_stream_welcome_lists_workflows_without_research(monkeypatch, opening):
+    calls = []
+
+    async def research_question(question, state):
+        calls.append(json.loads(question)['latest_question'])
+        return 'Use a high-post flash.', {'status': 'complete'}
+
+    monkeypatch.setattr(app, 'deep_research', research_question)
+    stream = client.post('/run', json={'message': opening})
+    events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith('data: ')]
+    result = events[-1]
+    assert result['type'] == 'done' and result['research']['status'] == 'welcome'
+    assert result['tool_calls'] == [] and calls == []
+    for name in ('Tactics chat', 'Game planner', 'Practice planner', 'Practice memory',
+                 'NBA player analysis', 'Fantasy waiver selection'):
+        assert name in result['response']
+    sid = result['session_id']
+    question = 'Hello, how do we attack a 2–3 zone?'
+    follow_up = client.post('/chat', json={'message': question, 'session_id': sid})
+    assert follow_up.json()['response'] == 'Use a high-post flash.'
+    assert calls == [question]
+
 def test_practice_memory_reaches_new_chat_without_previous_transcript(monkeypatch):
     prompts = []
 
