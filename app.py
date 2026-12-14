@@ -21,7 +21,7 @@ HERE=Path(__file__).parent
 load_dotenv(HERE/'.env')
 import store
 from context_panel import AgentContexts, PanelHooks, add_context_panel
-from research import RunState, classify_practice_goal, compare_player_style, deep_research, extract_web_drills, profile_opponent, propose_practice
+from research import RunState, classify_practice_goal, compare_player_style, deep_research, explain_waiver, extract_web_drills, profile_opponent, propose_practice
 from gameplan import GameRequest, build_game_plan, parse_roster
 from player_analysis import PlayerRequest, analyze_players
 from nba_fantasy.espn import ToolError
@@ -305,11 +305,20 @@ async def player_analysis(data: PlayerRequest):
 
 
 @app.post('/waiver-selection')
-def waiver_selection(data: WaiverRequest):
+async def waiver_selection(data: WaiverRequest):
     try:
-        return analyze_waivers(data)
+        result = await run_in_threadpool(analyze_waivers, data)
     except ToolError as exc:
         return JSONResponse(exc.result, status_code=502 if exc.result["retryable"] else 422)
+    if result["recommended"]:
+        try:
+            async with asyncio.timeout(15):
+                explanation = await explain_waiver(result)
+        except Exception as exc:
+            logging.info("Waiver explanation unavailable (%s).", type(exc).__name__)
+            explanation = None
+        result["agent_explanation"] = explanation
+    return result
 
 
 @app.post('/game-plan')

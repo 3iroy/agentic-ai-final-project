@@ -137,6 +137,16 @@ function renderWaiver(result,panel){
  panel.append(title);
  paragraph(`Ranking: ${result.basis} · Through ${result.as_of}`,panel);
  if(result.mode==='week')paragraph('Uses the games you entered. Confirm game-day availability and open lineup slots.',panel);
+ if(result.agent_explanation){
+  for(const [label,text] of [['Why this pickup?',result.agent_explanation.why],['Injury evidence',result.agent_explanation.injury_evidence]]){
+   const heading=document.createElement('h4');
+   heading.textContent=label;
+   panel.append(heading);
+   paragraph(text,panel);
+  }
+ }else if(result.recommended){
+  paragraph('The reviewed explanation is unavailable. The ranking and ESPN evidence are shown below.',panel);
+ }
  if(result.candidates.length)nbaTable(panel,['Player','Eligible','Recent FP/G','Season FP/G',
    result.mode==='week'?'Usable games':'Projected FP/G',result.mode==='week'?'Estimated total':'Ranking score'],
   result.candidates.map(row=>[row.name,row.positions.join('/')||'—',nbaNumber(row.recent_points_per_game),
@@ -179,7 +189,7 @@ $('#waiver-form').onsubmit=async event=>{
    candidates:waiverEntries($('#waiver-candidates').value,mode==='week'),weights:nbaScoringWeights()
   };
   button.disabled=true;
-  panel.textContent='Checking ESPN game logs and team injury reports…';
+  panel.textContent='Ranking players from ESPN data and reviewing the recommendation…';
   const response=await fetch('/waiver-selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
   const result=await response.json();
   if(!response.ok)throw new Error([result.message,result.next_step].filter(Boolean).join(' ')||'Check the waiver inputs.');
