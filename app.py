@@ -94,7 +94,7 @@ def repeat_plan(saved: SavedSchedule, limits: PracticeLimits, approval: str | No
 
 def chat_repeat(data: ChatInput, chat: dict) -> tuple[str, dict] | None:
     text = data.message.strip()
-    normalized = text.casefold().rstrip(".。!！?？")
+    normalized = text.casefold().rstrip(".!?")
     resources = resources_in(text)
     confirm = normalized in CONFIRM_SAVED_RESOURCES
     approve = normalized in APPROVE_REPLACEMENTS

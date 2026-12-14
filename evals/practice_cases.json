@@ -6,7 +6,7 @@
       "players": 6,
       "court": "half",
       "minutes": 25,
-      "description": "我们失误后总被对手快攻上篮，想练怎么跑回去护筐和堵球。"
+      "description": "We give up fast-break layups after turnovers. We want to practice getting back, protecting the rim, and stopping the ball."
     },
     "classifier_fixture": {
       "goal": "defend_transition",
@@ -35,7 +35,7 @@
     "id": "repeat-confirm-resources",
     "description": "Ask for current attendance, court and practice time before repeating a saved plan.",
     "request": {
-      "message": "继续练上次那个",
+      "message": "Repeat the last practice plan.",
       "practice_memory": {
         "previous_plan": "Training focus: Get back and stop the opponent’s fast break. Previous plan: 8 players, half court, 25 minutes. 13 min: 3-on-3 turnover and match up. 12 min: 2-on-2 sprint back and stop the ball.",
         "saved_schedule": {
@@ -68,7 +68,7 @@
     },
     "route": "/chat",
     "followup": {
-      "message": "今天只有4人",
+      "message": "We only have 4 players today.",
       "missing_resources": [
         "court",
         "minutes"
@@ -82,7 +82,7 @@
       "players": 8,
       "court": "half",
       "minutes": 25,
-      "description": "继续练上次那个。确认今天还是8人、半场、25分钟。",
+      "description": "Repeat the last practice plan. Today we still have 8 players, half court, and 25 minutes.",
       "previous_plan": "Training focus: Get back and stop the opponent’s fast break. Previous plan: 8 players, half court, 25 minutes. 13 min: 3-on-3 turnover and match up. 12 min: 2-on-2 sprint back and stop the ball.",
       "saved_schedule": {
         "goal": "defend_transition",
@@ -126,7 +126,7 @@
       "players": 4,
       "court": "half",
       "minutes": 25,
-      "description": "继续练上次那个。确认今天4人、半场、25分钟。",
+      "description": "Repeat the last practice plan. Today we have 4 players, half court, and 25 minutes.",
       "previous_plan": "Training focus: Escape a sideline trap with an outlet. Previous plan for 8 players: 10 min 2-on-2 trap reads, then 15 min 4-on-4 live trap escape.",
       "saved_schedule": {
         "goal": "beat_trap",
@@ -350,7 +350,7 @@
       "players": 6,
       "court": "half",
       "minutes": 25,
-      "description": "帮我们变强。"
+      "description": "Help us get better."
     },
     "classifier_fixture": {
       "goal": null,

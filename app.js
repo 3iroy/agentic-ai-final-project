@@ -123,7 +123,7 @@ function waiverEntries(text,weekly){
  const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
  if(!lines.length||lines.length>8)throw new Error('Enter one to eight available players.');
  return lines.map(line=>{
-  const [name,games,...extras]=line.split(/[|｜]/).map(part=>part.trim());
+  const [name,games,...extras]=line.split('|').map(part=>part.trim());
   if(!name||extras.length||(weekly&&!/^[0-7]$/.test(games||'')))
    throw new Error('For this week, enter each full name followed by | and a usable game count from 0 to 7.');
   return weekly?{name,playable_games:Number(games)}:{name};

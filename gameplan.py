@@ -71,17 +71,15 @@ class Player:
 
 POSITIONS = {
     "G": "G", "GUARD": "G", "PG": "G", "SG": "G", "1": "G", "2": "G",
-    "后卫": "G", "控卫": "G", "得分后卫": "G",
     "F": "F", "FORWARD": "F", "SF": "F", "PF": "F", "3": "F", "4": "F",
-    "前锋": "F", "小前锋": "F", "大前锋": "F",
-    "C": "C", "CENTER": "C", "CENTRE": "C", "5": "C", "中锋": "C",
+    "C": "C", "CENTER": "C", "CENTRE": "C", "5": "C",
 }
 ROLE_TERMS = {
-    "post": r"\b(?:low[- ]post|post[- ]up|post scorer|inside scorer|seal(?:s|ing)?)\b|低位|背打|背身|坐打|内线得分",
-    "handler": r"\b(?:ball[- ]handler|handler|playmaker|point guard|ball security|handle|creator)\b|控球|持球|组织|主控",
-    "shooting": r"\b(?:shoot\w*|spacing|spacer|3pt|sniper)\b|投射|射手|三分|外线准",
-    "rebounding": r"\b(?:rebound\w*|box[ -]out|rim protector)\b|篮板|卡位|护筐",
-    "defense": r"\b(?:defen[ds]\w*|lockdown|stopper|rim protector)\b|防守|协防|护筐",
+    "post": r"\b(?:low[- ]post|post[- ]up|post scorer|inside scorer|seal(?:s|ing)?)\b",
+    "handler": r"\b(?:ball[- ]handler|handler|playmaker|point guard|ball security|handle|creator)\b",
+    "shooting": r"\b(?:shoot\w*|spacing|spacer|3pt|sniper)\b",
+    "rebounding": r"\b(?:rebound\w*|box[ -]out|rim protector)\b",
+    "defense": r"\b(?:defen[ds]\w*|lockdown|stopper|rim protector)\b",
 }
 
 
@@ -91,18 +89,18 @@ def parse_roster(text: str, minimum: int) -> list[Player]:
     for row in text.splitlines():
         if not row.strip():
             continue
-        fields = [part.strip() for part in row.replace("｜", "|").split("|", 2)]
+        fields = [part.strip() for part in row.split("|", 2)]
         if len(fields) != 3 or not all(fields):
             raise ValueError("Enter one player per line: name | position | playing style.")
         name, position, style = fields
         if len(name) > 60 or name.casefold() in names:
             raise ValueError("Use a short, unique name for each player.")
-        tokens = re.split(r"[\s/,、]+", position.upper())
+        tokens = re.split(r"[\s/,]+", position.upper())
         spots = frozenset(POSITIONS[token] for token in tokens if token in POSITIONS)
         if not spots:
             raise ValueError(f"Set a position for {name}: G, F, C, PG, SG, SF, PF or a combination.")
         roles = {role for role, terms in ROLE_TERMS.items() if re.search(terms, style, re.I)}
-        if "PG" in tokens or "控卫" in tokens:
+        if "PG" in tokens:
             roles.add("handler")
         players.append(Player(name, spots, frozenset(roles)))
         names.add(name.casefold())

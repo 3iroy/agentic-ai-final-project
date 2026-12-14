@@ -388,7 +388,7 @@ def test_diagram_followup_requires_a_verified_drawing(monkeypatch, repair_has_di
     source_id = evidence['source_id']
     writer_calls = 0
     context = json.dumps({
-        'latest_question': '有战术图吗',
+        'latest_question': 'Can you show me a tactical diagram?',
         'prior_conversation': [
             {'role': 'user', 'content': 'How do we attack a 2-3 zone?'},
             {'role': 'assistant', 'content': 'Use a 1-3-1 with a high-post entry and baseline cut.'},

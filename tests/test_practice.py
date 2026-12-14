@@ -71,7 +71,7 @@ def test_catalog_controls_drill_identity_goal_and_minimum_duration():
 
 
 def test_free_text_classification_limits_the_drill_catalog(monkeypatch):
-    situation = "我们扑得太急，射手一晃就把我们过了。"
+    situation = "We close out too fast, and shooters get past us with a shot fake."
 
     async def classify(prompt):
         assert prompt.description == situation and prompt.players == 6
@@ -236,7 +236,7 @@ def test_chat_approval_waits_for_current_resources_and_reuses_unchanged_blocks(m
         "blocks": [{"drill_id": "trap_read", "minutes": 10}, {"drill_id": "trap_four", "minutes": 15}],
     }
     first = client.post("/chat", json={
-        "message": "继续练上次那个，今天只有4人",
+        "message": "Repeat the last practice plan. We only have 4 players today.",
         "practice_memory": {"saved_schedule": schedule},
     }).json()
     session = first["session_id"]
@@ -249,7 +249,7 @@ def test_chat_approval_waits_for_current_resources_and_reuses_unchanged_blocks(m
     assert conflict["status"] == "needs_replacement_approval" and not conflict["blocks"]
     assert followup("2 players, half court, 25 min")["status"] == "needs_replacement_approval"
     assert followup("4 players")["status"] == "needs_replacement_approval"
-    revised = followup("同意替换")
+    revised = followup("Approve replacements")
     assert revised["status"] == "checked" and revised["resources"]["players"] == 4
     assert [(block["drill_id"], block["minutes"]) for block in revised["blocks"]] == [
         ("trap_read", 10), ("trap_read", 15),

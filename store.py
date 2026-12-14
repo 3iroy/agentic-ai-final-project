@@ -7,9 +7,6 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).parent
 DB = ROOT / 'data/courtlab.sqlite'
-ALIASES = {'勇士': 'warriors golden state screening cutting', '热火': 'heat miami zone handoff',
-           '联防': 'zone defence', '掩护': 'screen', '传切': 'cut passing', '手递手': 'handoff',
-           '反跑': 'backdoor', '换防': 'switch', '业余': 'coach teaching practice'}
 
 def connect():
     conn = sqlite3.connect(f'file:{DB}?mode=ro', uri=True)
@@ -31,11 +28,8 @@ def search(query: str, team: str = '', limit: int = 6, kind: str = ''):
         if known:
             rows=conn.execute('SELECT p.id,p.locator,d.title,d.kind,d.team,d.season,substr(p.text,1,200) AS preview FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.id=? ORDER BY p.rowid LIMIT ?', (query.strip(),limit)).fetchall()
             return {'results':[dict(r) for r in rows]}
-    expanded = query.lower()
-    for key, value in ALIASES.items():
-        if key in expanded: expanded += ' ' + value
     stopwords = {'the','and','for','with','without','how','can','does','what','our','that','this','have','has','are','from','into','against','team','teams','use','using'}
-    words = [w for w in dict.fromkeys(re.findall(r'[a-zA-Z]{3,}', expanded)) if w not in stopwords][:14]
+    words = [w for w in dict.fromkeys(re.findall(r'[a-zA-Z]{3,}', query.lower())) if w not in stopwords][:14]
     # Manuals use British spelling. Keep both variants for real text retrieval.
     for american,british in [('offense','offence'),('defense','defence')]:
         if american in words and british not in words: words.append(british)

@@ -132,7 +132,7 @@ def check_case(case, http_status, response, calls):
             for row in review
         )
     if expected.get("asks_question"):
-        checks["asks_question"] = response.get("message", "").strip().endswith(("?", "？"))
+        checks["asks_question"] = response.get("message", "").strip().endswith("?")
     if expected.get("no_sources"):
         checks["no_sources"] = not urls
     if "web_notice_contains" in expected:

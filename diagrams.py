@@ -31,13 +31,9 @@ def is_short_diagram_request(question: str) -> bool:
     latest = context.get('latest_question', question) if isinstance(context, dict) else question
     if not isinstance(latest, str):
         return False
-    latest = latest.strip().rstrip('？?。！!').strip()
-    chinese = (
-        r'(?:请)?(?:有(?:没有)?|能(?:给我|画|显示)?|可以(?:给我|画|显示)?|给我|画|显示|来|发)?'
-        r'(?:一张|个)?(?:静态)?(?:战术图|跑位图|半场示意图|示意图)(?:吗|么|呢)?'
-    )
+    latest = latest.strip().rstrip('?.!').strip()
     english = r'(?:(?:can|could) you )?(?:show(?: me)?|draw|add|include) (?:a |the )?(?:static |tactical |half-court )*diagram'
-    return bool(re.fullmatch(chinese, latest) or re.fullmatch(english, latest, re.IGNORECASE))
+    return bool(re.fullmatch(english, latest, re.IGNORECASE))
 
 
 def prepare(diagram,claims,accepted,evidence):

@@ -138,20 +138,18 @@ class SavedSchedule(PracticeRequest):
 
 RESOURCE_LABELS = {"players": "player count", "court": "half or full court", "minutes": "available minutes"}
 CONFIRM_SAVED_RESOURCES = {"yes", "same", "same as last time", "same as last session",
-                           "yes, same as last time", "一样", "和上次一样", "还是一样", "是的", "对"}
-APPROVE_REPLACEMENTS = {"approve replacements", "approve replacement", "replace it", "同意替换", "同意更换"}
-CANCEL_REPEAT = {"cancel", "cancel repeat", "keep old plan", "取消", "不换", "不用换"}
+                           "yes, same as last time"}
+APPROVE_REPLACEMENTS = {"approve replacements", "approve replacement", "replace it"}
+CANCEL_REPEAT = {"cancel", "cancel repeat", "keep old plan"}
 REPEAT_REQUEST = re.compile(
-    r"(?:重复|重做|复用|继续|沿用|照).{0,20}(?:上次|上一场|之前).{0,12}"
-    r"|(?:上次|之前).{0,12}(?:一样|继续|再练|再做)"
-    r"|\b(?:repeat|redo|reuse|run|use|continue|same).{0,28}\b(?:last|previous)\b.{0,24}\b(?:plan|practice|drills?|workout|session)\b"
+    r"\b(?:repeat|redo|reuse|run|use|continue|same).{0,28}\b(?:last|previous)\b.{0,24}\b(?:plan|practice|drills?|workout|session)\b"
     r"|\b(?:same|repeat).{0,20}\b(?:plan|practice|drills?|workout).{0,20}\b(?:again|as last)\b",
     re.I,
 )
 
 
 def reuse_requested(text: str) -> bool:
-    text = text.strip().rstrip(".。!！?？")
+    text = text.strip().rstrip(".!?")
     return bool(REPEAT_REQUEST.search(text) or re.fullmatch(
         r"(?:repeat|reuse) (?:the )?saved (?:plan|practice)|(?:same|repeat) (?:the )?practice as last time",
         text, re.I,
@@ -159,7 +157,7 @@ def reuse_requested(text: str) -> bool:
 
 
 def requested_schedule(saved: SavedSchedule, text: str) -> SavedSchedule:
-    if re.search(r"\b(?:last|final) drill\b|最后(?:一个|一项|一道)?练习", text, re.I):
+    if re.search(r"\b(?:last|final) drill\b", text, re.I):
         return saved.model_copy(update={"blocks": saved.blocks[-1:]})
     return saved
 
@@ -167,15 +165,15 @@ def requested_schedule(saved: SavedSchedule, text: str) -> SavedSchedule:
 def resources_in(text: str) -> dict:
     result = {}
     for field, pattern, upper in (
-        ("players", r"(?<![-\d])(\d{1,3})\s*(?:players?\b|人)", 30),
-        ("minutes", r"(?<![-\d])(\d{1,3})\s*(?:minutes?\b|mins?\b|分钟|分(?:鐘|钟)?)", 180),
+        ("players", r"(?<![-\d])(\d{1,3})\s*(?:players?\b)", 30),
+        ("minutes", r"(?<![-\d])(\d{1,3})\s*(?:minutes?\b|mins?\b)", 180),
     ):
         values = re.findall(pattern, text, re.I)
         if values and 1 <= int(values[-1]) <= upper:
             result[field] = int(values[-1])
-    courts = re.findall(r"半场|半場|全场|全場|\b(?:half|full)[ -]court\b", text, re.I)
+    courts = re.findall(r"\b(?:half|full)[ -]court\b", text, re.I)
     if courts:
-        result["court"] = "half" if courts[-1].startswith("半") or courts[-1].lower().startswith("half") else "full"
+        result["court"] = "half" if courts[-1].lower().startswith("half") else "full"
     return result
 
 
