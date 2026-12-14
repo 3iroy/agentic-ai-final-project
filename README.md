@@ -4,7 +4,9 @@
 
 AI Assistant Coach builds game plans and practice schedules around the players a coach has available.
 It suggests starting lineups, rotations and matchup adjustments, and connects tactical questions
-to coaching principles and game evidence. The project builds on the original CourtLab.
+to coaching principles and game evidence. Its fantasy tools compare NBA players under custom
+scoring rules and rank waiver candidates with reviewed explanations. The project builds on the
+original CourtLab.
 Its core sources are **WABC Levels 1–3** and **SkillCorner ACB 2025–26 annotations and offensive aggregates**.
 Selected Warriors and Heat playoff cases provide additional examples. It does not watch video,
 reconstruct full team playbooks, or promise that an amateur adaptation will improve win rates.
@@ -22,8 +24,10 @@ reconstruct full team playbooks, or promise that an amateur adaptation will impr
    contains a drill that exceeds the new attendance, the assistant should ask before replacing it.
 3. **Compare fantasy waiver candidates.** Open **NBA player analysis → Fantasy waiver selection**,
    load the sample shortlist, and rank it in **Fill a spot this week** mode. Look for a ranking
-   based on your scoring weights and playable games. ESPN injury notes and supported role splits
-   appear separately when available; names and ranks can change with the data.
+   based on your scoring weights and playable games. **Why this pickup?** explains the top pick
+   after review. **Injury evidence** highlights a relevant comparison when available. The ranking
+   and ESPN evidence are still shown if the explanation is unavailable. Names and ranks can change
+   with the data.
 
 ## Final project concepts
 
@@ -33,6 +37,7 @@ reconstruct full team playbooks, or promise that an amateur adaptation will impr
 | Guardrails | Tools and Harnesses | `practice.py` checks attendance, court, duration, and web-drill setup before publishing. |
 | Human-in-the-loop approval | Tools and Harnesses | `app.py` withholds incompatible replacements until the coach approves the exact plan and resource limits. |
 | Offline eval suite | Evaluation | `evals/practice_cases.json` and `evals/practice_eval.py` check the planner with fixed cases. |
+| Generator/Critic pattern | Multi-Agent | In `research.py`, the waiver recommender selects evidence and a second agent reviews the resulting explanation. `waiver.py` calculates the ranking. |
 
 ## Run locally
 
@@ -50,7 +55,9 @@ project used by the existing Project 1. Never commit credentials. `GEMINI_MODEL`
 
 The deployed site uses the same Columbia-only IAP login as Project 1.
 
-The landing page explains scope and offers three example questions. Reports and the interface are in English. Questions in other languages are accepted, with English responses.
+The landing page explains scope and offers sample questions. The interface, prompt examples, and
+reports are in English. Use English for built-in commands such as repeating a saved plan or
+approving a drill replacement.
 For amateur advice, describe personnel, shooting/passing abilities, opponent defense and practice
 time. The Lead asks questions when essential details are missing. Follow up in the same chat.
 Press Enter to send; Shift+Enter inserts a new line. Confirming an IME composition does not submit.
@@ -357,7 +364,7 @@ There are at most 100 sessions and 3 active research runs per instance. Run one 
 
 Open **Practice memory**, add the team's usual roster, court or practice time and optionally a
 previous plan, then select **Save memory**. A completed practical-advice report also offers
-**Add to practice memory**, which opens the editor for review before saving. In **New research**,
+**Add to practice memory**, which opens the editor for review before saving. In **New chat**,
 ask for an adjustment such as “Use my previous plan, but two players are out.” New details take
 priority over saved defaults.
 
@@ -415,6 +422,12 @@ weights from the player-analysis form, with an optional position filter. This we
 recent actual fantasy points per game times the usable games you enter. Longer-term ranks
 by ESPN projected per-game value when every candidate has a projection, and otherwise uses
 one consistent actual season basis.
+
+Python calculates the ranking first. The recommendation agent selects a useful comparison and
+any relevant injury evidence from the candidate data. A second agent checks the explanation
+against that same data before the app displays **Why this pickup?** and **Injury evidence**.
+If the review rejects the explanation or exceeds the time limit, the ranking and ESPN data
+remain available.
 
 For the current season, CourtLab checks each candidate's NBA team roster injury status.
 When an overlapping teammate is listed out and the current-season game logs contain at least
